@@ -206,6 +206,48 @@ describe("fronteira banco → motor (tierConfigDoBanco)", () => {
   });
 });
 
+describe("config de produção — critério 'Valor Faturado' (setor Faturamento)", () => {
+  // Tabela real no banco (limites em REAIS, `ate` exclusivo, última faixa aberta):
+  //   0–100k → R$0 | 100k–200k → R$100 | ... | 700k–800k → R$700 | 800k+ → R$800
+  const faixasProducao = [
+    { a_partir_de: 0, ate: 100000, valor: 0 },
+    { a_partir_de: 100000, ate: 200000, valor: 100 },
+    { a_partir_de: 200000, ate: 300000, valor: 200 },
+    { a_partir_de: 300000, ate: 400000, valor: 300 },
+    { a_partir_de: 400000, ate: 500000, valor: 400 },
+    { a_partir_de: 500000, ate: 600000, valor: 500 },
+    { a_partir_de: 600000, ate: 700000, valor: 600 },
+    { a_partir_de: 700000, ate: 800000, valor: 700 },
+    { a_partir_de: 800000, ate: null as number | null, valor: 800 },
+  ];
+  const critFaturamento: CriteriaConfig = {
+    id: "valor-faturado", nome: "Valor Faturado", tipo: "por_faixa", valor: null,
+    metrica: "valor_faturado", pessoaOrigem: null,
+    tiers: faixasProducao.map((f, i) =>
+      tierConfigDoBanco("valor_faturado", { id: `t${i}`, a_partir_de: f.a_partir_de, ate: f.ate, a_cada: null, valor: f.valor, ordem: i })
+    ),
+  };
+  const bonus = (reais: number) => calculaBrutoCritério(critFaturamento, fromReal(reais));
+
+  it("valores de fronteira exatos pagam a faixa de cima (não caem em vão de 1 centavo)", () => {
+    expect(bonus(100000)).toBe(fromReal(100));
+    expect(bonus(200000)).toBe(fromReal(200));
+    expect(bonus(700000)).toBe(fromReal(700));
+    expect(bonus(800000)).toBe(fromReal(800));
+  });
+
+  it("dentro das faixas", () => {
+    expect(bonus(99999.99)).toBe(fromReal(0));
+    expect(bonus(150000)).toBe(fromReal(100));
+    expect(bonus(250000.5)).toBe(fromReal(200));
+  });
+
+  it("acima de R$ 800 mil paga a última faixa (aberta), não R$ 0", () => {
+    expect(bonus(800000.01)).toBe(fromReal(800));
+    expect(bonus(1_500_000)).toBe(fromReal(800));
+  });
+});
+
 describe("mês de referência", () => {
   it("mesRange gera intervalo correto", () => {
     const { inicio, fim } = mesRange("2026-07");
