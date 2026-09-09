@@ -43,6 +43,18 @@ export function monthEnd(chave: string): Date {
   return new Date(Date.UTC(y, m, 1));
 }
 
+/**
+ * Intervalo ISO [início, fim) de um mês "YYYY-MM": `inicio` é o dia 01 e `fim` é o
+ * dia 01 do mês seguinte (exclusivo). Use com filtros `gte(inicio)` + `lt(fim)` —
+ * nunca `lte("YYYY-MM-31")`, que quebra em meses de 30 dias e em fevereiro.
+ */
+export function monthRangeISO(chave: string): { inicio: string; fim: string } {
+  return {
+    inicio: monthStart(chave).toISOString().slice(0, 10),
+    fim: monthEnd(chave).toISOString().slice(0, 10),
+  };
+}
+
 /** Chave "YYYY-MM" do mês atual (UTC). */
 export function currentMonthKey(): string {
   return monthKey(new Date());

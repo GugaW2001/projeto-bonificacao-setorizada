@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { jsonError } from "@/lib/api";
 import { getSupabase } from "@/lib/supabase.server";
+import { monthRangeISO } from "@/lib/dates";
 import { occurrencesReportSchema } from "@/lib/validators";
 
 export async function GET(req: Request) {
@@ -14,11 +15,12 @@ export async function GET(req: Request) {
   const { mes, employee_id } = parsed.data;
   const db = await getSupabase();
 
+  const { inicio, fim } = monthRangeISO(mes);
   let query = db
     .from("occurrences")
     .select("*, employees(nome, sector_id, sectors(titulo)), occurrence_criteria(bonus_criteria(id, nome))")
-    .gte("data", `${mes}-01`)
-    .lte("data", `${mes}-31`)
+    .gte("data", inicio)
+    .lt("data", fim)
     .order("data", { ascending: false });
   if (employee_id) query = query.eq("employee_id", employee_id);
   const { data: ocorrencias, error } = await query;

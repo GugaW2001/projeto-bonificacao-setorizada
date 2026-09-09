@@ -1,6 +1,7 @@
 ﻿import { NextResponse } from "next/server";
 import { jsonError, parseBody, audit } from "@/lib/api";
 import { getSupabase } from "@/lib/supabase.server";
+import { monthRangeISO } from "@/lib/dates";
 import { occurrenceSchema } from "@/lib/validators";
 import type { OccurrenceDetail } from "@/lib/types";
 
@@ -14,7 +15,11 @@ export async function GET(req: Request) {
     .from("occurrences")
     .select("*, employees(nome, sector_id, sectors(titulo)), occurrence_criteria(bonus_criteria(id, nome))")
     .order("data", { ascending: false });
-  if (mes) query = query.gte("data", `${mes}-01`).lte("data", `${mes}-31`);
+  if (mes) {
+    if (!/^\d{4}-\d{2}$/.test(mes)) return jsonError("Parâmetro `mes` deve estar no formato AAAA-MM.");
+    const { inicio, fim } = monthRangeISO(mes);
+    query = query.gte("data", inicio).lt("data", fim);
+  }
   if (employeeId) query = query.eq("employee_id", employeeId);
 
   const { data, error } = await query;
