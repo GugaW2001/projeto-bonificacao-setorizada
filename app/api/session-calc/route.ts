@@ -101,6 +101,15 @@ export async function POST(req: Request) {
       metrica: cri.metrica as MetricType,
       pessoaOrigem: (cri.pessoa_origem ?? null) as PessoaOrigem,
       tiers: listaTiers,
+      ...(cri.tipo === "por_convenio"
+        ? {
+            valoresConvenio: {
+              particular: fromReal(Number(cri.valor_particular ?? 0)),
+              tabelaSocial: fromReal(Number(cri.valor_tabela_social ?? 0)),
+              demais: fromReal(Number(cri.valor_demais ?? 0)),
+            },
+          }
+        : {}),
     });
   }
 

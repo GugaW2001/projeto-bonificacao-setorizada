@@ -5,8 +5,8 @@
  * linha 2 com "Estatísticas Agendamentos", linha 3 com os 29 cabeçalhos).
  * Portanto o cabeçalho é DETECTADO por similaridade fuzzy nas primeiras linhas.
  *
- * Apenas as colunas Q (Quem Agendou), R (Quem Atendeu) e W (Valor Provisionado) são
- * utilizadas como métrica; a linha original é preservada em `raw` para auditoria.
+ * Apenas as colunas D (Convênio), Q (Quem Agendou), R (Quem Atendeu) e W (Valor
+ * Provisionado) são utilizadas como métrica; a linha original é preservada em `raw` para auditoria.
  */
 
 import { parseBRMoney, type Cents } from "./money";
@@ -107,6 +107,17 @@ export function detectHeaderRow(linhas: string[][]): { headerRow: number; mappin
   return melhor;
 }
 
+/** Grupo de convênio (coluna D) usado pelo critério "por convênio". */
+export type CategoriaConvenio = "particular" | "tabela_social" | "demais";
+
+/** Classifica o convênio: PARTICULAR, TABELA SOCIAL ou demais (inclui vazio). Ignora caixa, acentos e espaços. */
+export function categoriaConvenio(texto: string | null | undefined): CategoriaConvenio {
+  const chave = normalizeNome(texto ?? "");
+  if (chave === "particular") return "particular";
+  if (chave === "tabela social") return "tabela_social";
+  return "demais";
+}
+
 export interface NormalizedRow {
   dataISO: string | null; // YYYY-MM-DD
   dataChave: string | null; // YYYY-MM
@@ -115,6 +126,8 @@ export interface NormalizedRow {
   nomeAtendeu: string | null;
   chaveAtendeu: string | null;
   valorFaturado: Cents;
+  convenio: string | null;
+  categoriaConvenio: CategoriaConvenio;
   raw: (string)[];
   numeroLinha: number;
   erros: string[];
@@ -145,6 +158,7 @@ export function normalizeRow(
   const q = colunaValor(linha, mapping, COL_IDX.quemAgendou);
   const r = colunaValor(linha, mapping, COL_IDX.quemAtendeu);
   const x = colunaValor(linha, mapping, COL_IDX.valorFaturado);
+  const convenio = colunaValor(linha, mapping, COL_IDX.convenio);
 
   const data = dataTexto ? parseBRDate(dataTexto) : null;
   const valor = x ? parseBRMoney(x) : null;
@@ -163,6 +177,8 @@ export function normalizeRow(
     nomeAtendeu: r || null,
     chaveAtendeu: r ? normalizeNome(r) : null,
     valorFaturado: valor ?? 0,
+    convenio: convenio || null,
+    categoriaConvenio: categoriaConvenio(convenio),
     raw: linha.map((v) => String(v ?? "").trim()),
     numeroLinha,
     erros,

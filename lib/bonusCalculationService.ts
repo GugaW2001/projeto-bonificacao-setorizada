@@ -8,12 +8,14 @@
  *      (a) INTERVALO (a_cada preenchido): floor(métrica ÷ a_cada) × valor
  *          ex.: R$ 100 a cada R$ 100.000 faturados → 250.000 → R$ 200.
  *      (b) FAIXAS PROGRESSIVAS NÃO CUMULATIVAS (ate preenchido): valor da faixa atingida.
+ *  - POR CONVÊNIO: R$ por agendamento (quem agendou), com valor conforme o convênio da
+ *    linha (coluna D): PARTICULAR, TABELA SOCIAL ou demais. Bruto = Σ qtd × valor do grupo.
  *  - Desconto por ocorrências é aplicado POR CRITÉRIO individualmente (nunca pontuação global).
  */
 
-import { Cents, CENTS_ZERO, fromReal, floorDivInt, mulCents, pctOf } from "./money";
+import { Cents, CENTS_ZERO, fromReal, floorDivInt, mulCents, pctOf, formatBRL } from "./money";
 
-export type BonusType = "fixa" | "por_resultado" | "por_faixa";
+export type BonusType = "fixa" | "por_resultado" | "por_faixa" | "por_convenio";
 export type MetricType = "agendamentos" | "atendimentos" | "valor_faturado" | "nenhuma";
 export type PessoaOrigem = "quem_atendeu" | "quem_agendou" | null;
 
@@ -26,6 +28,35 @@ export interface TierConfig {
   ordem: number;
 }
 
+/** Valores (centavos) por agendamento de cada grupo de convênio. */
+export interface ValoresConvenio {
+  particular: Cents;
+  tabelaSocial: Cents;
+  demais: Cents;
+}
+
+/** Quantidade de agendamentos de cada grupo de convênio. */
+export interface ContagemConvenio {
+  particular: number;
+  tabelaSocial: number;
+  demais: number;
+}
+
+export const CONTAGEM_CONVENIO_ZERO: ContagemConvenio = { particular: 0, tabelaSocial: 0, demais: 0 };
+
+export function totalContagemConvenio(c: ContagemConvenio): number {
+  return c.particular + c.tabelaSocial + c.demais;
+}
+
+/** Texto do cálculo por convênio: "Particular 3 × R$ 5,00 · Tabela Social 2 × R$ 3,00 · Demais 10 × R$ 1,00". */
+export function descreverConvenio(contagem: ContagemConvenio, valores: ValoresConvenio): string {
+  return [
+    `Particular ${contagem.particular} × ${formatBRL(valores.particular)}`,
+    `Tabela Social ${contagem.tabelaSocial} × ${formatBRL(valores.tabelaSocial)}`,
+    `Demais ${contagem.demais} × ${formatBRL(valores.demais)}`,
+  ].join(" · ");
+}
+
 export interface CriteriaConfig {
   id: string;
   nome: string;
@@ -34,6 +65,8 @@ export interface CriteriaConfig {
   metrica: MetricType;
   pessoaOrigem: PessoaOrigem;
   tiers: TierConfig[];
+  /** Somente para tipo por_convenio. */
+  valoresConvenio?: ValoresConvenio;
 }
 
 export interface DiscountRuleConfig {
@@ -46,6 +79,8 @@ export interface EmployeeMetrics {
   agendamentos: number;
   atendimentos: number;
   valorFaturado: Cents;
+  /** Agendamentos (quem agendou) por grupo de convênio — usado por critérios por_convenio. */
+  agendamentosPorConvenio?: ContagemConvenio;
 }
 
 /** Ponto de ocorrência acumulado por critério, para um colaborador, no mês de referência. */
@@ -61,6 +96,8 @@ export interface CriterionResult {
   pontos: number;
   percentualManter: number;
   bonusDescontado: Cents;
+  /** Somente por_convenio: contagens por grupo usadas no cálculo. */
+  detalheConvenio?: ContagemConvenio;
 }
 
 export function unidadeDe(metrica: MetricType): string {
@@ -95,7 +132,7 @@ export function tierConfigDoBanco(
 }
 
 /** Bônus bruto de um critério dado o valor da métrica (unidade consistente, centavos p/ dinheiro). */
-export function calculaBrutoCritério(crit: CriteriaConfig, metrica: number): Cents {
+export function calculaBrutoCritério(crit: CriteriaConfig, metrica: number, convenio?: ContagemConvenio): Cents {
   switch (crit.tipo) {
     case "fixa":
       return crit.valor ?? CENTS_ZERO;
@@ -117,6 +154,12 @@ export function calculaBrutoCritério(crit: CriteriaConfig, metrica: number): Ce
       );
       return atendida ? atendida.valor : CENTS_ZERO;
     }
+
+    case "por_convenio": {
+      const v = crit.valoresConvenio ?? { particular: 0, tabelaSocial: 0, demais: 0 };
+      const c = convenio ?? CONTAGEM_CONVENIO_ZERO;
+      return mulCents(v.particular, c.particular) + mulCents(v.tabelaSocial, c.tabelaSocial) + mulCents(v.demais, c.demais);
+    }
   }
 }
 
@@ -137,12 +180,16 @@ export interface CalculateInput {
   metrica: number; // valor da métrica para este colaborador
   pontos: number; // soma de gravidade das ocorrências que afetam este critério (mês)
   regrasDesconto: DiscountRuleConfig[];
+  /** Obrigatório para por_convenio (contagens por grupo); `metrica` deve ser o total. */
+  convenio?: ContagemConvenio;
 }
 
 export function calcularCriterio(input: CalculateInput): CriterionResult {
-  const { criterio, metrica, pontos, regrasDesconto } = input;
+  const { criterio, pontos, regrasDesconto } = input;
+  const convenio = criterio.tipo === "por_convenio" ? (input.convenio ?? CONTAGEM_CONVENIO_ZERO) : undefined;
+  const metrica = convenio ? totalContagemConvenio(convenio) : input.metrica;
 
-  const bonusBruto = calculaBrutoCritério(criterio, metrica);
+  const bonusBruto = calculaBrutoCritério(criterio, metrica, convenio);
   const percentualManter = percentualParaPontos(pontos, regrasDesconto);
   const bonusDescontado = pctOf(bonusBruto, percentualManter);
 
@@ -156,6 +203,7 @@ export function calcularCriterio(input: CalculateInput): CriterionResult {
     pontos,
     percentualManter,
     bonusDescontado,
+    ...(convenio ? { detalheConvenio: { ...convenio } } : {}),
   };
 }
 
@@ -183,6 +231,7 @@ export function calcularColaborador(
         metrica,
         pontos: ocorrenciasPorCriterio[c.id] ?? 0,
         regrasDesconto,
+        convenio: c.tipo === "por_convenio" ? metricas.agendamentosPorConvenio : undefined,
       });
     });
 }

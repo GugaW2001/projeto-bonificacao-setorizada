@@ -23,8 +23,11 @@ export const criterioSchema = z
     sector_id: uuidSchema,
     nome: z.string().trim().min(1, "Nome do critério é obrigatório").max(120),
     descricao: z.string().trim().max(500).nullish(),
-    tipo: z.enum(["fixa", "por_resultado", "por_faixa"]),
+    tipo: z.enum(["fixa", "por_resultado", "por_faixa", "por_convenio"]),
     valor: z.coerce.number().min(0).nullish(),
+    valor_particular: z.coerce.number().min(0, "Valor Particular inválido").nullish(),
+    valor_tabela_social: z.coerce.number().min(0, "Valor Tabela Social inválido").nullish(),
+    valor_demais: z.coerce.number().min(0, "Valor dos demais convênios inválido").nullish(),
     metrica: z.enum(["agendamentos", "atendimentos", "valor_faturado", "nenhuma"]).default("nenhuma"),
     pessoa_origem: z.enum(["quem_atendeu", "quem_agendou"]).nullable(),
     ativo: z.boolean().default(true),
@@ -46,11 +49,34 @@ export const criterioSchema = z
         message: "Critérios 'por resultado' exigem origem (quem agendou ou quem atendeu).",
       });
     }
-    if (data.tipo !== "por_resultado" && data.pessoa_origem != null) {
+    if ((data.tipo === "fixa" || data.tipo === "por_faixa") && data.pessoa_origem != null) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["pessoa_origem"],
         message: "Critérios 'fixa' e 'por faixa' não têm origem.",
+      });
+    }
+    if (data.tipo === "por_convenio") {
+      if (data.pessoa_origem !== "quem_agendou" || data.metrica !== "agendamentos") {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["pessoa_origem"],
+          message: "Critérios 'por convênio' contam agendamentos de quem agendou.",
+        });
+      }
+      const valores = [data.valor_particular, data.valor_tabela_social, data.valor_demais];
+      if (!valores.some((v) => v != null && v > 0)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["valor_particular"],
+          message: "Informe ao menos um valor por convênio (Particular, Tabela Social ou demais) maior que zero.",
+        });
+      }
+    } else if (data.valor_particular != null || data.valor_tabela_social != null || data.valor_demais != null) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["valor_particular"],
+        message: "Valores por convênio só se aplicam a critérios 'por convênio'.",
       });
     }
   });
@@ -113,7 +139,7 @@ export const sessionPdfSchema = z.object({
         criterio: z.object({
           id: uuidSchema,
           nome: z.string(),
-          tipo: z.enum(["fixa", "por_resultado", "por_faixa"]),
+          tipo: z.enum(["fixa", "por_resultado", "por_faixa", "por_convenio"]),
         }),
         resultado: z.coerce.number(),
         unidade: z.string(),
@@ -121,6 +147,12 @@ export const sessionPdfSchema = z.object({
         pontos: z.coerce.number(),
         percentualManter: z.coerce.number(),
         bonusFinal: z.coerce.number(),
+        detalheConvenio: z
+          .object({
+            contagem: z.object({ particular: z.coerce.number(), tabelaSocial: z.coerce.number(), demais: z.coerce.number() }),
+            valores: z.object({ particular: z.coerce.number(), tabelaSocial: z.coerce.number(), demais: z.coerce.number() }),
+          })
+          .optional(),
       })
     )
     .min(1, "Nenhum item no resultado"),

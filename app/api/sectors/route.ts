@@ -28,6 +28,9 @@ export async function GET() {
       .map((cri) => ({
         ...cri,
         valor: cri.valor === null ? null : num(cri.valor),
+        valor_particular: cri.valor_particular == null ? null : num(cri.valor_particular),
+        valor_tabela_social: cri.valor_tabela_social == null ? null : num(cri.valor_tabela_social),
+        valor_demais: cri.valor_demais == null ? null : num(cri.valor_demais),
         tiers: tiers.filter((ti) => ti.criteria_id === cri.id).map((ti) => ({ ...ti, a_partir_de: num(ti.a_partir_de), ate: ti.ate === null ? null : num(ti.ate), a_cada: ti.a_cada === null ? null : num(ti.a_cada), valor: num(ti.valor) })),
       })),
     regras_desconto: (r.data ?? []).filter((rg) => rg.sector_id === s.id).map((rg: DiscountRuleRow) => ({ ...rg })),

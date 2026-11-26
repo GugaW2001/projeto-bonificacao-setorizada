@@ -22,6 +22,9 @@ export interface CriterioUI {
   valor: number | null;
   metrica: MetricType;
   pessoa_origem: PessoaOrigem;
+  valor_particular?: number | null;
+  valor_tabela_social?: number | null;
+  valor_demais?: number | null;
   ativo: boolean;
   ordem: number;
   tiers: TierUI[];

@@ -1,13 +1,13 @@
 /**
  * Cálculo por sessão: a planilha é parseada em memória, os nomes são casados
- * automaticamente (exato → alias → fuzzy), as métricas Q/R/X são agregadas por
+ * automaticamente (exato → alias → fuzzy), as métricas D/Q/R/W são agregadas por
  * colaborador e o motor de bonificação roda na hora. Nada é persistido no banco —
  * apenas setores/critérios, colaboradores e ocorrências permanecem armazenados.
  */
 
 import { parseSpreadsheet, detectHeaderRow, normalizeRow, type NormalizedRow } from "./import";
 import { matchName, type EmployeeCandidate, type AliasEntry } from "./matching";
-import { calcularCriterio, type CriteriaConfig, type DiscountRuleConfig, type BonusType } from "./bonusCalculationService";
+import { calcularCriterio, type CriteriaConfig, type DiscountRuleConfig, type BonusType, type ContagemConvenio } from "./bonusCalculationService";
 import type { Cents } from "./money";
 
 export interface SessaoEmpregado extends EmployeeCandidate {
@@ -38,6 +38,11 @@ export interface ItemSessao {
   pontos: number;
   percentualManter: number;
   bonusFinal: Cents;
+  /** Somente critérios por_convenio: agendamentos por grupo e valores (centavos) aplicados. */
+  detalheConvenio?: {
+    contagem: ContagemConvenio;
+    valores: { particular: Cents; tabelaSocial: Cents; demais: Cents };
+  };
 }
 
 export interface AvisoSessao {
@@ -63,9 +68,18 @@ interface MetricasEmp {
   atendimentos: number;
   valorAgendou: Cents;
   valorAtendeu: Cents;
+  /** Agendamentos (quem agendou) por grupo de convênio. */
+  convenioAgendou: ContagemConvenio;
 }
 
-const METRICAS_ZERO: MetricasEmp = { agendamentos: 0, atendimentos: 0, valorAgendou: 0, valorAtendeu: 0 };
+const metricasZero = (): MetricasEmp => ({
+  agendamentos: 0,
+  atendimentos: 0,
+  valorAgendou: 0,
+  valorAtendeu: 0,
+  convenioAgendou: { particular: 0, tabelaSocial: 0, demais: 0 },
+});
+const METRICAS_ZERO: MetricasEmp = metricasZero();
 const STATUS_COMPUTADOS = ["exato", "alias", "fuzzy"];
 
 /** Calcula a sessão a partir das linhas já parseadas (síncrono e testável). */
@@ -108,7 +122,7 @@ export function calcularSessaoDeLinhas(linhas: string[][], input: SessaoInput): 
   const tocar = (empId: string): MetricasEmp => {
     let m = metricas.get(empId);
     if (!m) {
-      m = { ...METRICAS_ZERO };
+      m = metricasZero();
       metricas.set(empId, m);
     }
     return m;
@@ -127,6 +141,8 @@ export function calcularSessaoDeLinhas(linhas: string[][], input: SessaoInput): 
         const emp = tocar(m.employeeId);
         emp.agendamentos++;
         emp.valorAgendou += r.valorFaturado;
+        const grupo = r.categoriaConvenio === "tabela_social" ? "tabelaSocial" : r.categoriaConvenio;
+        emp.convenioAgendou[grupo]++;
       } else if (m.status === "revisar" || m.status === "nao_encontrado") {
         contaAviso("quem_agendou", r.nomeAgendou!, r.chaveAgendou);
       }
@@ -163,7 +179,13 @@ export function calcularSessaoDeLinhas(linhas: string[][], input: SessaoInput): 
         : c.metrica === "atendimentos" ? m.atendimentos
         : c.metrica === "valor_faturado" ? origemValor
         : 0;
-      const r = calcularCriterio({ criterio: c, metrica, pontos: pontos[c.id] ?? 0, regrasDesconto: regras });
+      const r = calcularCriterio({
+        criterio: c,
+        metrica,
+        pontos: pontos[c.id] ?? 0,
+        regrasDesconto: regras,
+        convenio: c.tipo === "por_convenio" ? m.convenioAgendou : undefined,
+      });
       itens.push({
         employeeId: emp.id,
         nomeColaborador: emp.nome,
@@ -176,6 +198,14 @@ export function calcularSessaoDeLinhas(linhas: string[][], input: SessaoInput): 
         pontos: r.pontos,
         percentualManter: r.percentualManter,
         bonusFinal: r.bonusDescontado,
+        ...(r.detalheConvenio
+          ? {
+              detalheConvenio: {
+                contagem: r.detalheConvenio,
+                valores: { ...(c.valoresConvenio ?? { particular: 0, tabelaSocial: 0, demais: 0 }) },
+              },
+            }
+          : {}),
       });
     }
   }

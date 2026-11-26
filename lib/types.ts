@@ -1,6 +1,6 @@
 /** Tipos das linhas do banco (PostgREST devolve colunas snake_case; valores numéricos podem vir como string). */
 
-export type BonusType = "fixa" | "por_resultado" | "por_faixa";
+export type BonusType = "fixa" | "por_resultado" | "por_faixa" | "por_convenio";
 export type MetricType = "agendamentos" | "atendimentos" | "valor_faturado" | "nenhuma";
 /** null = critério sem origem (fixa e por_faixa usam o faturamento total/nada). */
 export type PessoaOrigem = "quem_atendeu" | "quem_agendou" | null;
@@ -22,6 +22,9 @@ export interface CriteriaRow {
   valor: string | number | null;
   metrica: MetricType;
   pessoa_origem: PessoaOrigem;
+  valor_particular: string | number | null;
+  valor_tabela_social: string | number | null;
+  valor_demais: string | number | null;
   ativo: boolean;
   ordem: number;
   created_at: string;

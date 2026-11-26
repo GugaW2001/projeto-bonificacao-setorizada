@@ -14,7 +14,8 @@ export async function POST(req: Request, ctx: RouteContext) {
 
   if (data!.sector_id !== sectorId) return jsonError("sector_id não corresponde à URL.");
 
-  if (data!.tipo !== "por_faixa" && (!data!.valor || data!.valor < 0)) {
+  const usaValor = data!.tipo === "fixa" || data!.tipo === "por_resultado";
+  if (usaValor && (!data!.valor || data!.valor < 0)) {
     return jsonError("Critérios fixa/por resultado exigem um valor de bonificação válido.");
   }
   if (data!.tipo !== "por_faixa" && (data!.tiers?.length ?? 0) > 0) {
@@ -28,7 +29,9 @@ export async function POST(req: Request, ctx: RouteContext) {
   }
 
   const db = await getSupabase();
-  const valorReais = data!.valor != null ? toReal(fromReal(data!.valor)) : null;
+  const reais = (v: number | null | undefined) => (v != null ? toReal(fromReal(v)) : null);
+  const porConvenio = data!.tipo === "por_convenio";
+  const valorReais = usaValor ? reais(data!.valor) : null;
   const { data: criado, error: err } = await db
     .from("bonus_criteria")
     .insert({
@@ -39,6 +42,9 @@ export async function POST(req: Request, ctx: RouteContext) {
       valor: valorReais,
       metrica: data!.metrica as MetricType,
       pessoa_origem: data!.pessoa_origem as PessoaOrigem,
+      valor_particular: porConvenio ? (reais(data!.valor_particular) ?? 0) : null,
+      valor_tabela_social: porConvenio ? (reais(data!.valor_tabela_social) ?? 0) : null,
+      valor_demais: porConvenio ? (reais(data!.valor_demais) ?? 0) : null,
       ativo: data!.ativo,
       ordem: data!.ordem,
     })

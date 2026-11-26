@@ -5,6 +5,7 @@ import { Button, Card, Input, Tabela, Empty, Alert, Select } from "./ui";
 import Dropzone from "./Dropzone";
 import { formatBRL, formatCount } from "@/lib/money";
 import { normalizeNome } from "@/lib/normalize";
+import { descreverConvenio, type ContagemConvenio, type ValoresConvenio } from "@/lib/bonusCalculationService";
 
 interface ItemSessaoUi {
   employeeId: string;
@@ -18,6 +19,7 @@ interface ItemSessaoUi {
   pontos: number;
   percentualManter: number;
   bonusFinal: number;
+  detalheConvenio?: { contagem: ContagemConvenio; valores: ValoresConvenio };
 }
 
 interface ResultadoSessaoUi {
@@ -196,7 +198,14 @@ export default function TabBonificacao() {
                   <Tabela head={["Critério", "Resultado", "Bônus bruto", "Pontos", "Mantido", "Final"]}>
                     {e.itens.map((i) => (
                       <tr key={i.criterio.id}>
-                        <td className="px-3 py-1.5 text-xs">{i.criterio.nome}</td>
+                        <td className="px-3 py-1.5 text-xs">
+                          {i.criterio.nome}
+                          {i.detalheConvenio && (
+                            <p className="text-[11px] text-slate-400">
+                              {descreverConvenio(i.detalheConvenio.contagem, i.detalheConvenio.valores)}
+                            </p>
+                          )}
+                        </td>
                         <td className="px-3 py-1.5 text-xs">{fmtResultado(i)}</td>
                         <td className="px-3 py-1.5 text-xs">{formatBRL(i.bonusBruto)}</td>
                         <td className="px-3 py-1.5 text-xs">{i.pontos}</td>

@@ -7,14 +7,16 @@ planilhas de agendamentos já utilizadas na rotina do setor.
 
 1. **Sessão de cálculo** — arraste a planilha do mês (.xls/.xlsx/.csv) e escolha o mês de
    referência. O cabeçalho é detectado automaticamente (mesmo com linhas de título antes);
-   apenas as colunas **Quem Agendou (Q)**, **Quem Atendeu (R)** e **Valor Faturado (X)**
-   são usadas como métrica.
+   apenas as colunas **Convênio (D)**, **Quem Agendou (Q)**, **Quem Atendeu (R)** e
+   **Valor Provisionado (W)** são usadas como métrica.
 2. **Matching de nomes** — os nomes da planilha são casados automaticamente com os
    colaboradores cadastrados (exato → alias → similaridade). Nomes sem correspondência
    entram como aviso no resultado (não computam).
 3. **Configuração** — setores com critérios de bonificação (por resultado com atribuição
    por "quem agendou" ou "quem atendeu"; fixa e por faixa **sem origem** — por faixa sobre o
-   **faturamento total do mês**) e regras de desconto por pontos de ocorrência editáveis na
+   **faturamento total do mês**; e **por convênio** — R$ por agendamento para quem agendou,
+   com valores distintos para **PARTICULAR**, **TABELA SOCIAL** e os **demais** convênios
+   da coluna D) e regras de desconto por pontos de ocorrência editáveis na
    interface (ex.: 0–4 pts = 100%, 5–6 = 50%, ≥7 = 0%). Uma ocorrência pode afetar **vários
    critérios** ao mesmo tempo.
 4. **Resultado** — por colaborador e por critério, com totais, ocorrências do mês aplicadas

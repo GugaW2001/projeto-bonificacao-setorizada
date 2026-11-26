@@ -28,6 +28,9 @@ export default function TabSetores() {
   const [metricaCriterio, setMetricaCriterio] = useState<CriterioUI["metrica"]>("agendamentos");
   const [origemCriterio, setOrigemCriterio] = useState<"quem_atendeu" | "quem_agendou">("quem_atendeu");
   const [tiers, setTiers] = useState<TierUI[]>([tierVazio()]);
+  const [valorParticular, setValorParticular] = useState("");
+  const [valorTabelaSocial, setValorTabelaSocial] = useState("");
+  const [valorDemais, setValorDemais] = useState("");
   const [regrasEmEdicao, setRegrasEmEdicao] = useState<string | null>(null);
   const [regrasDraft, setRegrasDraft] = useState<RegraDescontoUI[]>([]);
 
@@ -61,24 +64,44 @@ export default function TabSetores() {
     if (!editando) return;
     setErro("");
     try {
+      const porConvenio = tipoCriterio === "por_convenio";
+      const reaisOuZero = (v: string) => (v.trim() === "" ? 0 : Number(v));
       const body = {
         sector_id: editando.id,
         nome: nomeCriterio,
         tipo: tipoCriterio,
-        valor: tipoCriterio === "por_faixa" ? null : Number(valorCriterio),
-        metrica: tipoCriterio === "fixa" ? "nenhuma" : tipoCriterio === "por_faixa" ? "valor_faturado" : metricaCriterio,
-        pessoa_origem: tipoCriterio === "por_resultado" ? origemCriterio : null,
+        valor: tipoCriterio === "fixa" || tipoCriterio === "por_resultado" ? Number(valorCriterio) : null,
+        metrica:
+          tipoCriterio === "fixa" ? "nenhuma"
+          : tipoCriterio === "por_faixa" ? "valor_faturado"
+          : porConvenio ? "agendamentos"
+          : metricaCriterio,
+        pessoa_origem: tipoCriterio === "por_resultado" ? origemCriterio : porConvenio ? "quem_agendou" : null,
         tiers: tipoCriterio === "por_faixa" ? tiers : [],
+        ...(porConvenio
+          ? {
+              valor_particular: reaisOuZero(valorParticular),
+              valor_tabela_social: reaisOuZero(valorTabelaSocial),
+              valor_demais: reaisOuZero(valorDemais),
+            }
+          : {}),
       };
       await api("/api/sectors/" + editando.id + "/criteria", { method: "POST", body: JSON.stringify(body) });
       setEditando(null);
       setNomeCriterio("");
       setValorCriterio("");
       setTiers([tierVazio()]);
+      limparValoresConvenio();
       await carregar();
     } catch (e) {
       setErro((e as Error).message);
     }
+  };
+
+  const limparValoresConvenio = () => {
+    setValorParticular("");
+    setValorTabelaSocial("");
+    setValorDemais("");
   };
 
   const iniciarEdicaoRegras = (s: SetorUi) => {
@@ -179,6 +202,8 @@ export default function TabSetores() {
                     {c.tipo === "fixa" && `R$ ${c.valor}`}
                     {c.tipo === "por_resultado" && `R$ ${c.valor} por unidade`}
                     {c.tipo === "por_faixa" && c.tiers.map((t) => `${t.a_partir_de}–${t.ate ?? "∞"}: R$ ${t.valor}`).join(" | ")}
+                    {c.tipo === "por_convenio" &&
+                      `Particular R$ ${c.valor_particular ?? 0} · Tabela Social R$ ${c.valor_tabela_social ?? 0} · Demais R$ ${c.valor_demais ?? 0} (por agendamento)`}
                   </td>
                   <td className="px-3 py-2">
                     {c.ativo ? <Badge tone="green">ativo</Badge> : <Badge tone="red">inativo</Badge>}
@@ -197,9 +222,10 @@ export default function TabSetores() {
                     <option value="fixa">Fixa</option>
                     <option value="por_resultado">Por resultado</option>
                     <option value="por_faixa">Por faixa</option>
+                    <option value="por_convenio">Por convênio</option>
                   </Select>
                 </div>
-                {tipoCriterio !== "por_faixa" && (
+                {(tipoCriterio === "fixa" || tipoCriterio === "por_resultado") && (
                   <Input placeholder="Valor (R$)" type="number" step="0.01" value={valorCriterio} onChange={(e) => setValorCriterio(e.target.value)} />
                 )}
                 {tipoCriterio === "por_resultado" && (
@@ -213,6 +239,28 @@ export default function TabSetores() {
                       <option value="quem_atendeu">Quem atendeu</option>
                       <option value="quem_agendou">Quem agendou</option>
                     </Select>
+                  </div>
+                )}
+                {tipoCriterio === "por_convenio" && (
+                  <div className="space-y-2">
+                    <p className="text-xs text-slate-500">
+                      Valor em R$ por agendamento, conforme o convênio (coluna D) — conta para quem agendou.
+                      Convênios diferentes de Particular e Tabela Social usam o valor de «Demais».
+                    </p>
+                    <div className="flex gap-2">
+                      <div className="flex-1">
+                        <label className="text-xs text-slate-500">Particular (R$)</label>
+                        <Input type="number" min={0} step="0.01" placeholder="0,00" value={valorParticular} onChange={(e) => setValorParticular(e.target.value)} />
+                      </div>
+                      <div className="flex-1">
+                        <label className="text-xs text-slate-500">Tabela Social (R$)</label>
+                        <Input type="number" min={0} step="0.01" placeholder="0,00" value={valorTabelaSocial} onChange={(e) => setValorTabelaSocial(e.target.value)} />
+                      </div>
+                      <div className="flex-1">
+                        <label className="text-xs text-slate-500">Demais convênios (R$)</label>
+                        <Input type="number" min={0} step="0.01" placeholder="0,00" value={valorDemais} onChange={(e) => setValorDemais(e.target.value)} />
+                      </div>
+                    </div>
                   </div>
                 )}
                 {tipoCriterio === "por_faixa" && (
@@ -239,7 +287,7 @@ export default function TabSetores() {
                 </div>
               </div>
             ) : (
-              <Button variant="ghost" className="mt-2" onClick={() => { setEditando(s); setNomeCriterio(""); setValorCriterio(""); setTiers([tierVazio()]); }}>
+              <Button variant="ghost" className="mt-2" onClick={() => { setEditando(s); setNomeCriterio(""); setValorCriterio(""); setTiers([tierVazio()]); limparValoresConvenio(); }}>
                 + Adicionar critério
               </Button>
             )}

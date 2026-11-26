@@ -3,6 +3,7 @@ import { parseBody } from "@/lib/api";
 import { sessionPdfSchema } from "@/lib/validators";
 import { formatBRL } from "@/lib/money";
 import { normalizeNome } from "@/lib/normalize";
+import { descreverConvenio } from "@/lib/bonusCalculationService";
 
 export async function POST(req: Request) {
   const { data, error } = await parseBody(req, sessionPdfSchema);
@@ -65,6 +66,10 @@ export async function POST(req: Request) {
       if (i.pontos > 0) linha += ` — ${i.pontos} pts → ${i.percentualManter}%`;
       linha += ` = ${formatBRL(i.bonusFinal)}`;
       doc.text(`  ${linha}`);
+      if (i.detalheConvenio) {
+        doc.fillColor("#666").fontSize(8).text(`      ${descreverConvenio(i.detalheConvenio.contagem, i.detalheConvenio.valores)}`);
+        doc.fillColor("#111").fontSize(9);
+      }
     }
     doc.fillColor("#0b5394").font("Helvetica-Bold").fontSize(9.5).text(`  TOTAL: ${formatBRL(totalEmp.final)}`);
     doc.fillColor("#111").font("Helvetica").moveDown(0.6);
